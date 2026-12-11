@@ -51,7 +51,7 @@ def sinif_lejant(k=3): return list(zip(h.RENK, [f"Kurak (SPI-{k} ≤ −1)", "No
 UFUK = {"1 ay": 1, "3 ay": 3, "6 ay": 6, "1 yıl": 12}
 GUVEN = {"iyi": ("🟢 İyi", "Geçmiş testlerde, yalnızca geçmiş ortalamayı söylemekten belirgin biçimde daha isabetli."),
          "düşük": ("🟡 Düşük", "Yön gösterir, ama yanılma payı yüksek; tek başına karar için kullanmayın."),
-         "yok": ("🔴 Yok", "Bu kadar ilerisi eldeki verilerle öngörülemiyor; harita yalnızca geçmiş yılların ortalamasını yansıtır.")}
+         "yok": ("🔴 Yok", "Bu kadar ilerisi eldeki verilerle öngörülemiyor; yalnızca geçmiş yılların kuraklık sıklığı gösterilir.")}
 
 
 def sinif_haritasi(y, p, **kw):
@@ -72,15 +72,20 @@ gorunum = st.sidebar.radio("Görünüm", ["Uyarı paneli", "Analiz"])
 panel = gorunum == "Uyarı paneli"
 if panel:
     st.title("Sakarya kuraklık uyarı paneli")
-    ufuk = UFUK[st.segmented_control("Ne kadar ilerisi?", UFUK, default="1 ay", key="ufuk") or "1 ay"]
+    AY_UFUK = {ay_adi(str(d["ufuk"][f"t{n}"][-1]) if n > 1 else d["son"]["tarih"]): n for n in range(1, 13)}
+    sure = st.segmented_control("Ne kadar ilerisi?", [*UFUK, "Ay seç"], default="1 ay", key="ufuk") or "1 ay"
+    if sure == "Ay seç":
+        ufuk = AY_UFUK[st.selectbox("Hangi ay için tahmin?", AY_UFUK, key="ay_sec",
+                                    format_func=lambda a: f"{a}  ·  güvenilirlik {GUVEN[d['guven'][str(AY_UFUK[a])]['guven']][0]}")]
+    else: ufuk = UFUK[sure]
 else: ufuk = 1
 # iki görünümün ay seçimi ayrı tutulur: gözlemi olmayan ay yalnız panelde var
 if ufuk == 1:
-    secim = st.sidebar.selectbox("Hedef ay", ([SON] if panel else []) + list(etiket), key="ay_panel" if panel else "ay_analiz")
+    secim = st.sidebar.selectbox("Gösterilen ay" if panel else "Hedef ay", ([SON] if panel else []) + list(etiket), key="ay_panel" if panel else "ay_analiz")
 else:
     U = {ay_adi(str(v)): n for n, v in enumerate(d["ufuk"][f"t{ufuk}"])}
     gelecek = list(U)[-1] + " (tahmin)"; U = {gelecek: len(U) - 1} | dict(list(U.items())[-2::-1])
-    secim = st.sidebar.selectbox("Hedef ay", list(U), key=f"ay_{ufuk}")
+    secim = st.sidebar.selectbox("Gösterilen ay", list(U), key=f"ay_{ufuk}")
 saydam = st.sidebar.slider("Renk yoğunluğu", .1, 1., .4, .05)
 if ufuk > 1:
     n = U[secim]; p, baslik, yuk = h.kirp(d["ufuk"][f"p{ufuk}"][n]), secim, None
@@ -114,17 +119,27 @@ if panel:
         st.caption(f"Süre, eldeki son veri ayı olan {ay_adi(d['tarih'][-1])} sonrasından sayılır. "
                    f"Ölçüt: hedef ayla biten son {spi} ayın yağışı (SPI-{spi}).")
     k = st.columns(4)
-    k[0].metric("Kurak olasılığı", f"%{100 * p[0][d['il']].mean():.0f}",
+    if guven == "yok": k[0].metric("Olağan kurak olasılığı", f"%{100 * bilgi['normal_kurak_payi']:.0f}", help="1981–2010 sıklığı")
+    else: k[0].metric("Kurak olasılığı", f"%{100 * p[0][d['il']].mean():.0f}",
                 help=f"İl ortalaması. Olağan değer (1981–2010): %{100 * bilgi['normal_kurak_payi']:.0f}")
-    k[0].caption(f"olağan: %{100 * bilgi['normal_kurak_payi']:.0f}")
+    if guven != "yok": k[0].caption(f"olağan: %{100 * bilgi['normal_kurak_payi']:.0f}")
     if guven == "yok":                          # renkli sınıf haritası yanlış güven verir
         lejant([("#95a5a6", "Öngörülemiyor")])
-        harita = h.deck(h.hucreler(d["lat"], d["lon"], d["kara"], lambda i, j: "#95a5a6", lambda i, j: f"<b>Öngörülemiyor</b><br/>Geçmiş ortalama kurak olasılığı %{100 * p[0, i, j]:.0f}"), saydam)
+        harita = h.deck(h.hucreler(d["lat"], d["lon"], d["kara"], lambda i, j: "#95a5a6", lambda i, j: f"<b>Öngörülemiyor</b>"), saydam)
     else:
         for s, a, v in zip(k[1:], ["Kurak alan", "Normal alan", "Nemli alan"], pay): s.metric(a, f"%{100 * v:.0f}", help="Sakarya il sınırı içinde, en olası sınıfa göre pay")
         lejant(sinif_lejant(spi)); harita = sinif_haritasi(y, p)
     st.pydeck_chart(harita, key=f"panel{ufuk}", height=560)
     if gercek is not None: st.info(f"Geçmiş ay: ilde gerçekleşen kurak alan payı %{100 * paylar(gercek, d['il'])[0]:.0f}.")
+    st.subheader("Önümüzdeki 12 ay")
+    satir = []
+    for a, n in AY_UFUK.items():
+        q = olasilik(d["son"]["x"], "onerilen") if n == 1 else h.kirp(d["ufuk"][f"p{n}"][-1]).astype(float)
+        b = d["guven"][str(n)]; kurak = paylar(q.argmax(0), d["il"])[0]
+        satir.append({"Ay": a, "Uyarı": "—" if b["guven"] == "yok" else {"UYARI YOK": "Yok", "İZLEME": "İzleme", "DİKKAT": "Dikkat", "UYARI": "Uyarı"}[h.seviye(kurak)[1]],
+                      "Kurak olasılığı": "—" if b["guven"] == "yok" else f"%{100 * q[0][d['il']].mean():.0f}", "Olağan": f"%{100 * b['normal_kurak_payi']:.0f}",
+                      "Güvenilirlik": GUVEN[b["guven"]][0], "Ölçüt": f"SPI-{b['spi']}"})
+    st.dataframe(satir, hide_index=True, use_container_width=True, height=458)
     with st.expander("Seviyeler nasıl belirleniyor?"):
         st.markdown("İl sınırı içinde kurak tahmin edilen alana göre (öneri eşikleri): **%10** ve üzeri izleme, **%30** dikkat, **%60** uyarı.  \n"
                     "1 ay kısa dönem kuraklığı (SPI-3), daha uzun süreler yıllık kuraklığı (SPI-12) gösterir; ikisi doğrudan karşılaştırılamaz.")

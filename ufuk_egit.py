@@ -1,4 +1,4 @@
-"""3, 6 ve 12 ay sonrası için fizik modelini (4 parametre, SPI-12) eğitir -> cikti/ufuk.npz, cikti/ufuk.json
+"""2-12 ay sonrası için fizik modelini (4 parametre, SPI-12) eğitir -> cikti/ufuk.npz, cikti/ufuk.json
 U-Net düzeltmesi bu ufuklarda doğrulama başarısını artırmadığı için kullanılmaz.
 Güvenilirlik, kurak olasılığının Brier beceri puanıdır (0 = eğitim dönemi sıklığını söylemekle aynı)."""
 import copy, json
@@ -18,7 +18,7 @@ def beceri(y, p, ref):
 
 
 def etiket(dog, test):
-    if max(dog, test) < .05: return "yok"
+    if min(dog, test) <= 0 or max(dog, test) < .05: return "yok"   # iki dönemde de işe yaramalı
     return "iyi" if min(dog, test) >= .3 else "düşük"
 
 
@@ -40,7 +40,8 @@ def egit(x, y, b):
 
 def main():
     D, Z, R = yukle(), {}, {}
-    for h, k in ((1, 3), (3, 12), (6, 12), (12, 12)):
+    for h in range(1, 13):
+        k = 3 if h == 1 else 12
         x, y, b, ht = hazirla(k, h, *D); x = x[:, KANAL]; ref = float((y[b == 0] == 0).sum() / (y[b == 0] != 255).sum())
         if h == 1:                                  # arayüzdeki mevcut model
             m = FizikUNet(len(KANAL)); m.load_state_dict(torch.load(B / "cikti" / "onerilen.pt", weights_only=True))
@@ -50,7 +51,7 @@ def main():
         print(h, R[h])
         if h > 1:
             s = np.r_[np.flatnonzero(b == 2), len(x) - 1]      # test ayları + son veriden yapılan tahmin
-            Z[f"p{h}"], Z[f"y{h}"], Z[f"t{h}"] = p[s], y[s], ht[s].strftime("%Y-%m").values.astype("U7")
+            Z[f"p{h}"], Z[f"y{h}"], Z[f"t{h}"] = p[s].astype("float16"), y[s], ht[s].strftime("%Y-%m").values.astype("U7")
     np.savez_compressed(B / "cikti" / "ufuk.npz", **Z)
     (B / "cikti" / "ufuk.json").write_text(json.dumps(R, indent=1, ensure_ascii=False))
 

@@ -28,16 +28,19 @@ Görüntü İşleme dersi projesi: iklim haritalarını çok kanallı görüntü
 - **Uyarı paneli:** gelecek ayın tahmini, uyarı seviyesi ve etkileşimli harita
 - **Analiz:** tahmin ile gerçekleşenin karşılaştırması, model seçimi, hata haritası, sonuçlar
 
-Uyarı panelinde tahmin süresi seçilebilir:
+Uyarı panelinde süre (1/3/6/12 ay) veya son veriden sonraki 12 aydan biri seçilebilir:
 
-| Süre | Ölçüt | Test becerisi | Güvenilirlik |
+| Kaç ay sonrası | Ölçüt | Test becerisi | Güvenilirlik |
 |---|---|---|---|
-| 1 ay | SPI-3 | 0,49 | İyi |
-| 3 ay | SPI-12 | 0,40 | İyi |
-| 6 ay | SPI-12 | 0,17 | Düşük |
-| 1 yıl | SPI-12 | 0,00 | Yok (uyarı verilmez) |
+| 1 | SPI-3 | 0,49 | İyi |
+| 2 | SPI-12 | 0,51 | İyi |
+| 3 | SPI-12 | 0,40 | İyi |
+| 4 | SPI-12 | 0,31 | Düşük |
+| 5 | SPI-12 | 0,24 | Düşük |
+| 6 | SPI-12 | 0,17 | Düşük |
+| 7–12 | SPI-12 | 0,14 → 0,00 | Yok (uyarı verilmez) |
 
-Beceri, kurak olasılığının Brier beceri puanıdır: 1 kusursuz, 0 geçmiş ortalamayı söylemekle aynı. 1 ay önerilen modeli, diğerleri fizik formülünü kullanır.
+Beceri, kurak olasılığının Brier beceri puanıdır: 1 kusursuz, 0 geçmiş ortalamayı söylemekle aynı. Güvenilirlik doğrulama ve test dönemlerinin ikisine birden bakar; 7–12 ay doğrulamada beceri göstermez. 1 ay önerilen modeli, diğerleri fizik formülünü kullanır. Tüm değerler: [cikti/ufuk.json](cikti/ufuk.json)
 
 Uyarı eşikleri (%10 / %30 / %60 kurak alan) öneridir.
 
@@ -46,7 +49,7 @@ Uyarı eşikleri (%10 / %30 / %60 kurak alan) öneridir.
 pip install -r requirements.txt
 python hazirla.py        # veri.npz ve tahmin.npz üretir
 python egit.py           # modelleri eğitir, cikti/ klasörüne yazar
-python ufuk_egit.py      # 3/6/12 aylık tahminler (egit.py'den sonra)
+python ufuk_egit.py      # 2–12 aylık tahminler (egit.py'den sonra)
 streamlit run app.py     # arayüz
 ```
 
