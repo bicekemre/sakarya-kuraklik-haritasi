@@ -2,7 +2,7 @@
 
 Görüntü İşleme dersi projesi: iklim haritalarını çok kanallı görüntü gibi ele alıp Sakarya ve çevresi için **bir sonraki ayın kuraklık sınıfını** (kurak / normal / nemli) piksel bazında bölütler.
 
-> Çalışma sürüyor. Deneysel ders prototipidir; resmî uyarı amacıyla kullanılamaz.
+> Deneysel ders prototipidir; resmî uyarı amacıyla kullanılamaz.
 
 ## Yöntem
 - **Girdi:** son 6 ayın CHIRPS yağış ve ERA5-Land haritaları
@@ -10,32 +10,42 @@ Görüntü İşleme dersi projesi: iklim haritalarını çok kanallı görüntü
 - **Bölme:** eğitim 1981–2010, doğrulama 2011–2017, test 2018–Ekim 2026; SPI ve anomali parametreleri yalnızca eğitim döneminden
 - **Modeller:** U-Net, dikkat kapılı U-Net ve fizik rehberli U-Net
 
-## İlk tur sonuçları (test, 3 tohum ortalaması)
+## Sonuçlar (test, 3 tohum ortalaması)
 | Yöntem | Makro F1 | Kurak IoU |
 |---|---|---|
-| Hep "normal" | 0,252 | 0,000 |
 | Kalıcılık | 0,614 | 0,367 |
-| İklim ortalaması | **0,703** | 0,451 |
-| U-Net, yalnız yağış | 0,679 | **0,488** |
 | U-Net, tüm değişkenler (temel) | 0,653 | 0,460 |
-| U-Net + dikkat + odak-Dice | 0,643 | 0,443 |
+| İklim ortalaması | 0,703 | 0,451 |
+| **Önerilen: fizik + U-Net** | 0,735 | 0,544 |
+| Fizik + dikkatli U-Net | 0,740 | 0,559 |
+| Yalnız fizik formülü (4 parametre) | **0,752** | **0,567** |
 
-İlk turda dikkat kapısı ve odak-Dice kaybı temel modeli iyileştirmedi. Fizik rehberli modeller bu test sonuçları görüldükten sonra tasarlandı ve henüz sonuçlanmadı; test skorları bu nedenle iyimser olabilir.
+Önerilen model temel U-Net'i geçiyor (fark 0,08; %95 güven aralığı 0,05–0,12), ancak yalnız fizik formülü ikisinden de başarılı. Fizik yaklaşımı ilk test sonuçları görüldükten sonra tasarlandığı için bu skorlar iyimser olabilir. Tüm deneyler: [cikti/sonuclar.json](cikti/sonuclar.json)
+
+![Yöntem karşılaştırması](cikti/karsilastirma_makroF1.png)
+
+## Arayüz
+- **Uyarı paneli:** gelecek ayın tahmini, uyarı seviyesi ve etkileşimli harita
+- **Analiz:** tahmin ile gerçekleşenin karşılaştırması, model seçimi, hata haritası, sonuçlar
+
+Uyarı eşikleri (%10 / %30 / %60 kurak alan) öneridir.
 
 ## Kurulum ve çalıştırma
 ```bash
 pip install -r requirements.txt
-python hazirla.py        # veri.npz üretir
+python hazirla.py        # veri.npz ve tahmin.npz üretir
 python egit.py           # modelleri eğitir, cikti/ klasörüne yazar
-streamlit run app.py     # prototip
+streamlit run app.py     # arayüz
 ```
 
 ## Veri
-Veri dosyaları bu depoda yoktur. `data/raw/` altında (veya `VERI_KLASORU` ile gösterilen klasörde) şunlar beklenir:
+Veri dosyaları ve eğitilmiş modeller bu depoda yoktur; arayüzden önce ilk iki adım çalıştırılmalıdır. `data/raw/` altında (veya `VERI_KLASORU` ile gösterilen klasörde) şunlar beklenir:
 - `chirps/chirps_v3_monthly_sakarya.nc`: [CHIRPS v3.0](https://www.chc.ucsb.edu/data/chirps3) aylık yağış, 1981–2026
 - `era5_land/*.nc`: [ERA5-Land](https://cds.climate.copernicus.eu/datasets/reanalysis-era5-land-monthly-means) aylık `tp, t2m, swvl1, swvl3, pev`
 
 Her iki veri de 40,1–41,4 K / 29,8–31,2 D kutusuna kırpılmıştır.
+
+İl sınırı (`sinir/`): [geoBoundaries](https://www.geoboundaries.org), CC BY-SA 2.0.
 
 ## Yapay zekâ kullanım beyanı
 Kod ve dokümantasyonun hazırlanmasında Claude Code kullanılmıştır.

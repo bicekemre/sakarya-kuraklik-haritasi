@@ -2,6 +2,8 @@ __pycache__/
 .venv/
 .DS_Store
 data/
-veri.npz
-cikti/
+*.npz
+cikti/*
+!cikti/*.png
+!cikti/sonuclar.json
 .env

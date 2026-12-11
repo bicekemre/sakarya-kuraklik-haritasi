@@ -1,4 +1,4 @@
-"""CHIRPS + ERA5-Land haritalarından bölütleme veri seti üretir -> veri.npz
+"""CHIRPS + ERA5-Land haritalarından bölütleme veri seti üretir -> veri.npz, tahmin.npz
 
 Girdi  (t ayı): son L=6 ayın 7 kanallı haritası + hedef ayın sin/cos'u = 44 kanal
 Hedef (t+1)   : CHIRPS SPI-3 sınıfı: 0 kurak (<=-1), 1 normal, 2 nemli (>=1)
@@ -46,13 +46,17 @@ def main():
     assert len(pd.date_range(t[0], t[-1], freq="MS")) == len(t)
     p = ch.precip.values.astype(float)
     kara = np.isfinite(p).all(0)
-    aylar, egitim = t.month.values, np.asarray(t <= EGITIM_SON)
+    T = len(t)
+    # gözlemi olmayan gelecek ayı da ekle (yalnız tahmin girdisi için)
+    tg = t.append(pd.DatetimeIndex([t[-1] + pd.offsets.MonthBegin(1)]))
+    p = np.concatenate([p, np.full_like(p[:1], np.nan)])
+    aylar, egitim = tg.month.values, np.asarray(tg <= EGITIM_SON)
     with np.errstate(all="ignore"):
         s1, s3 = spi(p, 1, aylar, egitim), spi(p, 3, aylar, egitim)
         # karşılaştırma ölçütü: bilinen 2 ay + hedef ayın eğitim dönemi ortalaması
         ort = np.stack([np.nanmean(p[egitim & (aylar == m)], 0) for m in range(1, 13)])
         dolgu = np.full_like(p, np.nan)
-        for i in range(2, len(t)):
+        for i in range(2, len(p)):
             q = p.copy()[i - 2:i + 1]
             q[2] = ort[aylar[i] - 1]
             dolgu[i] = q.sum(0)
@@ -72,22 +76,26 @@ def main():
                     dim="valid_time").sortby("valid_time").sel(valid_time=t)
     era = era.sortby("latitude").interp(latitude=ch.latitude, longitude=ch.longitude, method="nearest",
                                         kwargs={"fill_value": None})
-    kat = [s1, s3]
+    kat = [s1[:T], s3[:T]]
     with np.errstate(all="ignore"):
         for v in ["tp", "t2m", "swvl1", "swvl3", "pev"]:
             x = era[v].transpose("valid_time", "latitude", "longitude").values.astype(float)
             z = np.full_like(x, np.nan)
             for m in range(1, 13):
-                b = x[egitim & (aylar == m)]
-                z[aylar == m] = (x[aylar == m] - np.nanmean(b, 0)) / np.nanstd(b, 0)
+                b = x[(egitim & (aylar == m))[:T]]
+                sec = aylar[:T] == m
+                z[sec] = (x[sec] - np.nanmean(b, 0)) / np.nanstd(b, 0)
             kat.append(np.clip(z, -5, 5))
     K = np.nan_to_num(np.stack(kat, 1)).astype("float32")      # (T,7,H,W)
 
-    X, Y, ek, hedef_t, kal, kz = [], [], [], [], [], []
-    for i in range(2 + L - 1, len(t) - 1):
+    def girdi(i):
         aci = 2 * np.pi * aylar[i + 1] / 12
         sabit = np.stack([np.full(kara.shape, np.sin(aci)), np.full(kara.shape, np.cos(aci))])
-        X.append(np.concatenate([K[i - L + 1:i + 1].reshape(-1, *kara.shape), sabit]))
+        return np.concatenate([K[i - L + 1:i + 1].reshape(-1, *kara.shape), sabit])
+
+    X, Y, ek, hedef_t, kal, kz = [], [], [], [], [], []
+    for i in range(2 + L - 1, len(t) - 1):
+        X.append(girdi(i))
         Y.append(sinif(s3[i + 1])); kal.append(sinif(s3[i])); ek.append(sinif(klim[i + 1]))
         hedef_t.append(t[i + 1]); kz.append(np.nan_to_num(klim[i + 1]))
     pay = ((0, 0), (0, 0), (3, 3), (2, 2))                      # 26x28 -> 32x32
@@ -99,6 +107,9 @@ def main():
     np.savez_compressed(BURASI / "veri.npz", X=X, Y=Y, kalicilik=kal, klim=ek, klim_z=pad(np.array(kz, 'float32')), maske=maske, bolum=bolum,
                         tarih=ht.strftime("%Y-%m").values.astype("U7"), kanallar=np.array(KANALLAR),
                         lat=ch.latitude.values, lon=ch.longitude.values)
+    np.savez_compressed(BURASI / "tahmin.npz", x=pad(girdi(T - 1).astype("float32")),
+                        klim_z=pad(np.nan_to_num(klim[T]).astype("float32")), klim=pad(sinif(klim[T]), 1),
+                        tarih=tg[-1].strftime("%Y-%m"))
     print("X", X.shape, "kara piksel", maske.sum(), "bölüm", np.bincount(bolum))
     for b, ad in enumerate(["eğitim", "doğrulama", "test"]):
         y = Y[bolum == b]; print(ad, ht[bolum == b][[0, -1]].strftime("%Y-%m").tolist(),

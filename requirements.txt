@@ -6,3 +6,5 @@ xarray>=2023.1
 netCDF4>=1.6
 matplotlib>=3.7
 streamlit>=1.30
+shapely>=2.0
+pydeck>=0.9
