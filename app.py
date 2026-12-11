@@ -26,6 +26,8 @@ def veri():
     t = np.load(B / "tahmin.npz")
     d["son"] = {"x": np.concatenate([t["x"], t["klim_z"][None]]), "klim": t["klim"], "tarih": str(t["tarih"])}
     d["kara"], d["il"] = h.kirp(d["maske"]), h.il_maskesi(d["lat"], d["lon"]) & h.kirp(d["maske"])
+    u = np.load(B / "cikti" / "ufuk.npz"); d["ufuk"] = {k: u[k] for k in u.files}
+    d["guven"] = json.loads((B / "cikti" / "ufuk.json").read_text())
     return d
 
 
@@ -43,7 +45,13 @@ def lejant(parcalar):
                 " &nbsp; <span style='display:inline-block;width:18px;border-top:3px solid #888;vertical-align:4px'></span> Sakarya il sınırı", unsafe_allow_html=True)
 
 
-SINIF_LEJANT = list(zip(h.RENK, ["Kurak (SPI-3 ≤ −1)", "Normal", "Nemli (SPI-3 ≥ 1)"]))
+def sinif_lejant(k=3): return list(zip(h.RENK, [f"Kurak (SPI-{k} ≤ −1)", "Normal", f"Nemli (SPI-{k} ≥ 1)"]))
+
+
+UFUK = {"1 ay": 1, "3 ay": 3, "6 ay": 6, "1 yıl": 12}
+GUVEN = {"iyi": ("🟢 İyi", "Geçmiş testlerde, yalnızca geçmiş ortalamayı söylemekten belirgin biçimde daha isabetli."),
+         "düşük": ("🟡 Düşük", "Yön gösterir, ama yanılma payı yüksek; tek başına karar için kullanmayın."),
+         "yok": ("🔴 Yok", "Bu kadar ilerisi eldeki verilerle öngörülemiyor; harita yalnızca geçmiş yılların ortalamasını yansıtır.")}
 
 
 def sinif_haritasi(y, p, **kw):
@@ -62,39 +70,64 @@ SON = ay_adi(d["son"]["tarih"]) + " (tahmin)"
 
 gorunum = st.sidebar.radio("Görünüm", ["Uyarı paneli", "Analiz"])
 panel = gorunum == "Uyarı paneli"
+if panel:
+    st.title("Sakarya kuraklık uyarı paneli")
+    ufuk = UFUK[st.segmented_control("Ne kadar ilerisi?", UFUK, default="1 ay", key="ufuk") or "1 ay"]
+else: ufuk = 1
 # iki görünümün ay seçimi ayrı tutulur: gözlemi olmayan ay yalnız panelde var
-secim = st.sidebar.selectbox("Hedef ay", ([SON] if panel else []) + list(etiket), key="ay_panel" if panel else "ay_analiz")
+if ufuk == 1:
+    secim = st.sidebar.selectbox("Hedef ay", ([SON] if panel else []) + list(etiket), key="ay_panel" if panel else "ay_analiz")
+else:
+    U = {ay_adi(str(v)): n for n, v in enumerate(d["ufuk"][f"t{ufuk}"])}
+    gelecek = list(U)[-1] + " (tahmin)"; U = {gelecek: len(U) - 1} | dict(list(U.items())[-2::-1])
+    secim = st.sidebar.selectbox("Hedef ay", list(U), key=f"ay_{ufuk}")
 saydam = st.sidebar.slider("Renk yoğunluğu", .1, 1., .4, .05)
-with st.sidebar.expander("Kendi haritanı yükle"):
-    yuk = st.file_uploader("Harita dosyası (.npz, 'x': 45×32×32)", type="npz", key="dosya")
-    ornek = d["son"]["x"] if secim == SON else d["X"][etiket[secim]]
-    buf = io.BytesIO(); np.savez_compressed(buf, x=ornek)
-    st.download_button("Seçili ayı örnek olarak indir", buf.getvalue(), "ornek_harita.npz")
+if ufuk > 1:
+    n = U[secim]; p, baslik, yuk = h.kirp(d["ufuk"][f"p{ufuk}"][n]), secim, None
+    gercek = None if secim == gelecek else h.kirp(d["ufuk"][f"y{ufuk}"][n])
+else:
+    with st.sidebar.expander("Kendi haritanı yükle"):
+        yuk = st.file_uploader("Harita dosyası (.npz, 'x': 45×32×32)", type="npz", key="dosya")
+        ornek = d["son"]["x"] if secim == SON else d["X"][etiket[secim]]
+        buf = io.BytesIO(); np.savez_compressed(buf, x=ornek)
+        st.download_button("Seçili ayı örnek olarak indir", buf.getvalue(), "ornek_harita.npz")
 
-x, baslik = ornek, secim
-gercek = None if secim == SON else h.kirp(d["Y"][etiket[secim]])
-if yuk:
-    try:
-        x, gercek, baslik = np.load(yuk, allow_pickle=False)["x"].astype("float32"), None, "Yüklenen dosya"
-        assert x.shape == (45, 32, 32) and np.isfinite(x).all()
-    except Exception:
-        st.error("Dosya okunamadı: 'x' adlı, 45×32×32 boyutlu sayısal dizi gerekli."); st.stop()
+    x, baslik = ornek, secim
+    gercek = None if secim == SON else h.kirp(d["Y"][etiket[secim]])
+    if yuk:
+        try:
+            x, gercek, baslik = np.load(yuk, allow_pickle=False)["x"].astype("float32"), None, "Yüklenen dosya"
+            assert x.shape == (45, 32, 32) and np.isfinite(x).all()
+        except Exception:
+            st.error("Dosya okunamadı: 'x' adlı, 45×32×32 boyutlu sayısal dizi gerekli."); st.stop()
+    if panel: p = olasilik(x, "onerilen")
 
 if panel:
-    p = olasilik(x, "onerilen"); y = p.argmax(0); pay = paylar(y, d["il"])
+    bilgi = d["guven"][str(ufuk)]; spi, guven = bilgi["spi"], bilgi["guven"]
+    y = p.argmax(0); pay = paylar(y, d["il"])
     _, ad, renk, aciklama = h.seviye(pay[0])
-    st.title("Sakarya kuraklık uyarı paneli")
+    if guven == "yok": ad, renk, aciklama = "TAHMİN YAPILAMIYOR", "#566573", "Bu süre için uyarı seviyesi verilmiyor."
     st.markdown(f"<div style='background:{renk};color:#fff;padding:14px 18px;border-radius:8px'><div style='font-size:1.5rem;font-weight:700'>"
                 f"{baslik}: {ad}</div>{aciklama}</div>", unsafe_allow_html=True)
-    if secim == SON and not yuk:
-        st.caption(f"Eldeki veri {ay_adi(d['tarih'][-1])} ayında bitiyor; harita bir sonraki ayı tahmin eder.")
-    for s, a, v in zip(st.columns(3), ["Kurak alan", "Normal alan", "Nemli alan"], pay): s.metric(a, f"%{100 * v:.0f}", help="Sakarya il sınırı içindeki pay")
-    lejant(SINIF_LEJANT)
-    st.pydeck_chart(sinif_haritasi(y, p), key="panel", height=560)
+    st.markdown(f"**Tahmin güvenilirliği: {GUVEN[guven][0]}** — {GUVEN[guven][1]}")
+    if secim.endswith("(tahmin)") and not yuk:
+        st.caption(f"Süre, eldeki son veri ayı olan {ay_adi(d['tarih'][-1])} sonrasından sayılır. "
+                   f"Ölçüt: hedef ayla biten son {spi} ayın yağışı (SPI-{spi}).")
+    k = st.columns(4)
+    k[0].metric("Kurak olasılığı", f"%{100 * p[0][d['il']].mean():.0f}",
+                help=f"İl ortalaması. Olağan değer (1981–2010): %{100 * bilgi['normal_kurak_payi']:.0f}")
+    k[0].caption(f"olağan: %{100 * bilgi['normal_kurak_payi']:.0f}")
+    if guven == "yok":                          # renkli sınıf haritası yanlış güven verir
+        lejant([("#95a5a6", "Öngörülemiyor")])
+        harita = h.deck(h.hucreler(d["lat"], d["lon"], d["kara"], lambda i, j: "#95a5a6", lambda i, j: f"<b>Öngörülemiyor</b><br/>Geçmiş ortalama kurak olasılığı %{100 * p[0, i, j]:.0f}"), saydam)
+    else:
+        for s, a, v in zip(k[1:], ["Kurak alan", "Normal alan", "Nemli alan"], pay): s.metric(a, f"%{100 * v:.0f}", help="Sakarya il sınırı içinde, en olası sınıfa göre pay")
+        lejant(sinif_lejant(spi)); harita = sinif_haritasi(y, p)
+    st.pydeck_chart(harita, key=f"panel{ufuk}", height=560)
     if gercek is not None: st.info(f"Geçmiş ay: ilde gerçekleşen kurak alan payı %{100 * paylar(gercek, d['il'])[0]:.0f}.")
     with st.expander("Seviyeler nasıl belirleniyor?"):
         st.markdown("İl sınırı içinde kurak tahmin edilen alana göre (öneri eşikleri): **%10** ve üzeri izleme, **%30** dikkat, **%60** uyarı.  \n"
-                    "Kurak: son üç ayın yağışı, o dönem için olağan düzeyin belirgin altında (SPI-3 ≤ −1).")
+                    "1 ay kısa dönem kuraklığı (SPI-3), daha uzun süreler yıllık kuraklığı (SPI-12) gösterir; ikisi doğrudan karşılaştırılamaz.")
 else:
     st.title("Model analizi")
     s1, s2 = st.columns(2)
@@ -113,7 +146,7 @@ else:
     with sol:
         st.subheader(f"Tahmin – {baslik}")
         if tur == "Sınıf":
-            lejant(SINIF_LEJANT); g = sinif_haritasi(y, p, zoom=7.6)
+            lejant(sinif_lejant()); g = sinif_haritasi(y, p, zoom=7.6)
         elif tur == "Kurak olasılığı":
             kademe = ["#fdf2e9", "#f5cba7", "#e59866", "#ca6f1e", "#873600"]
             lejant([(r, f"%{20 * n}–{20 * n + 20}") for n, r in enumerate(kademe)])
@@ -125,7 +158,7 @@ else:
         st.pydeck_chart(g, key="tahmin", height=420)
     if gercek is not None:
         with sag:
-            st.subheader("Gerçekleşen (CHIRPS)"); lejant(SINIF_LEJANT)
+            st.subheader("Gerçekleşen (CHIRPS)"); lejant(sinif_lejant())
             st.pydeck_chart(sinif_haritasi(gercek, None, zoom=7.6), key="gercek", height=420)
     st.subheader("Test sonuçları (Ocak 2018 – Ekim 2026)")
     R = json.loads((B / "cikti" / "sonuclar.json").read_text())
@@ -136,6 +169,11 @@ else:
     st.dataframe(sorted(({"Yöntem": a, **{o: round(R[k]["test"][o], 3) for o in ("makroF1", "kurakIoU", "dogruluk")}} for k, a in ADLAR.items()),
                         key=lambda r: -r["makroF1"]), hide_index=True, use_container_width=True, column_config={"makroF1": "Makro F1", "kurakIoU": "Kurak IoU", "dogruluk": "Doğruluk"})
     st.caption("En yüksek başarı yalnız fizik formülünde; U-Net düzeltmesi bu az veriyle onu geçemiyor. Fizik yaklaşımı ilk test sonuçları görüldükten sonra eklendi.")
+    st.subheader("Tahmin süresine göre güvenilirlik")
+    st.dataframe([{"Süre": a, "Ölçüt": f"SPI-{d['guven'][str(n)]['spi']}", "Beceri (doğrulama)": round(d["guven"][str(n)]["beceri_dogrulama"], 2),
+                   "Beceri (test)": round(d["guven"][str(n)]["beceri_test"], 2), "Güvenilirlik": GUVEN[d["guven"][str(n)]["guven"]][0]} for a, n in UFUK.items()],
+                 hide_index=True, use_container_width=True)
+    st.caption("Beceri: kurak olasılığının Brier beceri puanı. 1 kusursuz, 0 geçmiş ortalamayı söylemekle aynı.")
     with st.expander("Grafikler"):
         for n, (dosya, a) in enumerate([("karisiklik", "Karışıklık matrisi (önerilen)"), ("degisken_onemi", "Değişken önemi"), ("egri_kayip", "Eğitim kaybı"),
                                         ("egri_f1", "Doğrulama makro F1"), ("karsilastirma_kurakIoU", "Kurak IoU karşılaştırması"), ("sinif_dagilimi", "Sınıf dağılımı")]):

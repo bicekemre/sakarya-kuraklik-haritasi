@@ -28,6 +28,17 @@ Görüntü İşleme dersi projesi: iklim haritalarını çok kanallı görüntü
 - **Uyarı paneli:** gelecek ayın tahmini, uyarı seviyesi ve etkileşimli harita
 - **Analiz:** tahmin ile gerçekleşenin karşılaştırması, model seçimi, hata haritası, sonuçlar
 
+Uyarı panelinde tahmin süresi seçilebilir:
+
+| Süre | Ölçüt | Test becerisi | Güvenilirlik |
+|---|---|---|---|
+| 1 ay | SPI-3 | 0,49 | İyi |
+| 3 ay | SPI-12 | 0,40 | İyi |
+| 6 ay | SPI-12 | 0,17 | Düşük |
+| 1 yıl | SPI-12 | 0,00 | Yok (uyarı verilmez) |
+
+Beceri, kurak olasılığının Brier beceri puanıdır: 1 kusursuz, 0 geçmiş ortalamayı söylemekle aynı. 1 ay önerilen modeli, diğerleri fizik formülünü kullanır.
+
 Uyarı eşikleri (%10 / %30 / %60 kurak alan) öneridir.
 
 ## Kurulum ve çalıştırma
@@ -35,11 +46,12 @@ Uyarı eşikleri (%10 / %30 / %60 kurak alan) öneridir.
 pip install -r requirements.txt
 python hazirla.py        # veri.npz ve tahmin.npz üretir
 python egit.py           # modelleri eğitir, cikti/ klasörüne yazar
+python ufuk_egit.py      # 3/6/12 aylık tahminler (egit.py'den sonra)
 streamlit run app.py     # arayüz
 ```
 
 ## Veri
-Veri dosyaları ve eğitilmiş modeller bu depoda yoktur; arayüzden önce ilk iki adım çalıştırılmalıdır. `data/raw/` altında (veya `VERI_KLASORU` ile gösterilen klasörde) şunlar beklenir:
+Veri dosyaları ve eğitilmiş modeller bu depoda yoktur; arayüzden önce ilk üç adım çalıştırılmalıdır. `data/raw/` altında (veya `VERI_KLASORU` ile gösterilen klasörde) şunlar beklenir:
 - `chirps/chirps_v3_monthly_sakarya.nc`: [CHIRPS v3.0](https://www.chc.ucsb.edu/data/chirps3) aylık yağış, 1981–2026
 - `era5_land/*.nc`: [ERA5-Land](https://cds.climate.copernicus.eu/datasets/reanalysis-era5-land-monthly-means) aylık `tp, t2m, swvl1, swvl3, pev`
 

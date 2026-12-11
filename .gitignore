@@ -7,3 +7,4 @@ cikti/*
 !cikti/*.png
 !cikti/sonuclar.json
 .env
+!cikti/ufuk.json

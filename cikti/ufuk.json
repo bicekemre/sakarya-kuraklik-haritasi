@@ -1,0 +1,30 @@
+{
+ "1": {
+  "spi": 3,
+  "normal_kurak_payi": 0.15439453125,
+  "beceri_dogrulama": 0.31913248015936213,
+  "beceri_test": 0.49476742453866407,
+  "guven": "iyi"
+ },
+ "3": {
+  "spi": 12,
+  "normal_kurak_payi": 0.16489285714285715,
+  "beceri_dogrulama": 0.39074823607500286,
+  "beceri_test": 0.39935012566821637,
+  "guven": "iyi"
+ },
+ "6": {
+  "spi": 12,
+  "normal_kurak_payi": 0.16631844380403457,
+  "beceri_dogrulama": 0.023535161835410268,
+  "beceri_test": 0.17287675342652065,
+  "guven": "düşük"
+ },
+ "12": {
+  "spi": 12,
+  "normal_kurak_payi": 0.16924486803519062,
+  "beceri_dogrulama": 0.004239117420988481,
+  "beceri_test": 0.00034099101119333675,
+  "guven": "yok"
+ }
+}
