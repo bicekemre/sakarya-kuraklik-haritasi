@@ -24,11 +24,18 @@ def yukle(ad):
 def veri():
     d = np.load(B / "veri.npz"); d = {k: d[k] for k in d.files} | {"X": np.concatenate([d["X"], d["klim_z"][:, None]], 1)}
     t = np.load(B / "tahmin.npz")
-    d["son"] = {"x": np.concatenate([t["x"], t["klim_z"][None]]), "klim": t["klim"], "tarih": str(t["tarih"])}
+    d["son"] = {"x": np.concatenate([t["x"][-1], t["klim_z"][None]]), "tarih": str(t["tarih"]), "on": int(t["on_ay"])}
     d["kara"], d["il"] = h.kirp(d["maske"]), h.il_maskesi(d["lat"], d["lon"]) & h.kirp(d["maske"])
     u = np.load(B / "cikti" / "ufuk.npz"); d["ufuk"] = {k: u[k] for k in u.files}
     d["guven"] = json.loads((B / "cikti" / "ufuk.json").read_text())
     return d
+
+
+def guven_bilgi(n, tahmin=True):
+    """Ön veriye dayanan tahminde güvenilirlik, son nihai veriden sayılan süreye göre (temkinli) verilir."""
+    g = d["guven"]; b = g[str(n)]
+    if not (tahmin and d["son"]["on"]): return b
+    return g["1_on"] if n == 1 else b | {"guven": g[str(min(n + d["son"]["on"], 12))]["guven"]}
 
 
 def ay_adi(t): return f"{AYLAR[int(t[5:]) - 1]} {t[:4]}"
@@ -76,7 +83,7 @@ if panel:
     sure = st.segmented_control("Ne kadar ilerisi?", [*UFUK, "Ay seç"], default="1 ay", key="ufuk") or "1 ay"
     if sure == "Ay seç":
         ufuk = AY_UFUK[st.selectbox("Hangi ay için tahmin?", AY_UFUK, key="ay_sec",
-                                    format_func=lambda a: f"{a}  ·  güvenilirlik {GUVEN[d['guven'][str(AY_UFUK[a])]['guven']][0]}")]
+                                    format_func=lambda a: f"{a}  ·  güvenilirlik {GUVEN[guven_bilgi(AY_UFUK[a])['guven']][0]}")]
     else: ufuk = UFUK[sure]
 else: ufuk = 1
 # iki görünümün ay seçimi ayrı tutulur: gözlemi olmayan ay yalnız panelde var
@@ -108,7 +115,7 @@ else:
     if panel: p = olasilik(x, "onerilen")
 
 if panel:
-    bilgi = d["guven"][str(ufuk)]; spi, guven = bilgi["spi"], bilgi["guven"]
+    bilgi = guven_bilgi(ufuk, secim.endswith("(tahmin)") and not yuk); spi, guven = bilgi["spi"], bilgi["guven"]
     y = p.argmax(0); pay = paylar(y, d["il"])
     _, ad, renk, aciklama = h.seviye(pay[0])
     if guven == "yok": ad, renk, aciklama = "TAHMİN YAPILAMIYOR", "#566573", "Bu süre için uyarı seviyesi verilmiyor."
@@ -116,8 +123,10 @@ if panel:
                 f"{baslik}: {ad}</div>{aciklama}</div>", unsafe_allow_html=True)
     st.markdown(f"**Tahmin güvenilirliği: {GUVEN[guven][0]}** — {GUVEN[guven][1]}")
     if secim.endswith("(tahmin)") and not yuk:
-        st.caption(f"Süre, eldeki son veri ayı olan {ay_adi(d['tarih'][-1])} sonrasından sayılır. "
+        st.caption(f"Süre, eldeki son veri ayı olan {AYLAR[(int(d['son']['tarih'][5:]) - 2) % 12]} sonrasından sayılır. "
                    f"Ölçüt: hedef ayla biten son {spi} ayın yağışı (SPI-{spi}).")
+        if d["son"]["on"]:
+            st.warning("En son ayın yağışı **ön veridir**; geçmişte nihai veriden sık sık %20–50 saptı. Nihai veri çıkınca tahmin değişebilir. Güvenilirlik bu yüzden temkinli verilmiştir.")
     k = st.columns(4)
     if guven == "yok": k[0].metric("Olağan kurak olasılığı", f"%{100 * bilgi['normal_kurak_payi']:.0f}", help="1981–2010 sıklığı")
     else: k[0].metric("Kurak olasılığı", f"%{100 * p[0][d['il']].mean():.0f}",
@@ -135,7 +144,7 @@ if panel:
     satir = []
     for a, n in AY_UFUK.items():
         q = olasilik(d["son"]["x"], "onerilen") if n == 1 else h.kirp(d["ufuk"][f"p{n}"][-1]).astype(float)
-        b = d["guven"][str(n)]; kurak = paylar(q.argmax(0), d["il"])[0]
+        b = guven_bilgi(n); kurak = paylar(q.argmax(0), d["il"])[0]
         satir.append({"Ay": a, "Uyarı": "—" if b["guven"] == "yok" else {"UYARI YOK": "Yok", "İZLEME": "İzleme", "DİKKAT": "Dikkat", "UYARI": "Uyarı"}[h.seviye(kurak)[1]],
                       "Kurak olasılığı": "—" if b["guven"] == "yok" else f"%{100 * q[0][d['il']].mean():.0f}", "Olağan": f"%{100 * b['normal_kurak_payi']:.0f}",
                       "Güvenilirlik": GUVEN[b["guven"]][0], "Ölçüt": f"SPI-{b['spi']}"})

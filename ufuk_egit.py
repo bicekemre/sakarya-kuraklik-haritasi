@@ -52,6 +52,10 @@ def main():
         if h > 1:
             s = np.r_[np.flatnonzero(b == 2), len(x) - 1]      # test ayları + son veriden yapılan tahmin
             Z[f"p{h}"], Z[f"y{h}"], Z[f"t{h}"] = p[s].astype("float16"), y[s], ht[s].strftime("%Y-%m").values.astype("U7")
+    # Ön veriyle 1 ay: en son ay kesin olmadığından 2 ay sonrasının SPI-3 becerisi alt sınır alınır
+    x, y, b, _ = hazirla(3, 2, *D); x = x[:, KANAL]; ref = float((y[b == 0] == 0).sum() / (y[b == 0] != 255).sum()); p = prob(egit(x, y, b), x)
+    bs = [beceri(y[b == n], p[b == n], ref) for n in (1, 2)]
+    R["1_on"] = R[1] | {"beceri_dogrulama": bs[0], "beceri_test": bs[1], "guven": etiket(*bs)}; print("1_on", R["1_on"])
     np.savez_compressed(B / "cikti" / "ufuk.npz", **Z)
     (B / "cikti" / "ufuk.json").write_text(json.dumps(R, indent=1, ensure_ascii=False))
 

@@ -9,15 +9,15 @@
  "2": {
   "spi": 12,
   "normal_kurak_payi": 0.16442307692307692,
-  "beceri_dogrulama": 0.539142729211969,
-  "beceri_test": 0.511874960730386,
+  "beceri_dogrulama": 0.5391443747632156,
+  "beceri_test": 0.5118562583776647,
   "guven": "iyi"
  },
  "3": {
   "spi": 12,
   "normal_kurak_payi": 0.16489285714285715,
-  "beceri_dogrulama": 0.39074823607500286,
-  "beceri_test": 0.39935012566821637,
+  "beceri_dogrulama": 0.3907357915473919,
+  "beceri_test": 0.3993312719371691,
   "guven": "iyi"
  },
  "4": {
@@ -82,5 +82,12 @@
   "beceri_dogrulama": 0.004239117420988481,
   "beceri_test": 0.00034099101119333675,
   "guven": "yok"
+ },
+ "1_on": {
+  "spi": 3,
+  "normal_kurak_payi": 0.15439453125,
+  "beceri_dogrulama": 0.07875887188390196,
+  "beceri_test": 0.17679831757142483,
+  "guven": "düşük"
  }
 }

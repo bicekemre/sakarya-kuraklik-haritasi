@@ -42,11 +42,14 @@ Uyarı panelinde süre (1/3/6/12 ay) veya son veriden sonraki 12 aydan biri seç
 
 Beceri, kurak olasılığının Brier beceri puanıdır: 1 kusursuz, 0 geçmiş ortalamayı söylemekle aynı. Güvenilirlik doğrulama ve test dönemlerinin ikisine birden bakar; 7–12 ay doğrulamada beceri göstermez. 1 ay önerilen modeli, diğerleri fizik formülünü kullanır. Tüm değerler: [cikti/ufuk.json](cikti/ufuk.json)
 
+**Ön veri:** En son ayın nihai CHIRPS verisi çıkmamışsa tahmin girdisinde ön sürümü kullanılır; eğitim ve test yalnız nihai veriyle yapılır. Karşılaştırılan 21 ayda ön veri nihai veriden sık sık %20–50 saptı (ortalama hata 19 mm; aylık ortalamayı kullanmanın hatası 29 mm). Bu nedenle güvenilirlik arayüzde bir kademe temkinli gösterilir.
+
 Uyarı eşikleri (%10 / %30 / %60 kurak alan) öneridir.
 
 ## Kurulum ve çalıştırma
 ```bash
 pip install -r requirements.txt
+python on_veri.py        # isteğe bağlı: nihai CHIRPS'i çıkmamış son ayın ön verisi
 python hazirla.py        # veri.npz ve tahmin.npz üretir
 python egit.py           # modelleri eğitir, cikti/ klasörüne yazar
 python ufuk_egit.py      # 2–12 aylık tahminler (egit.py'den sonra)
@@ -54,7 +57,7 @@ streamlit run app.py     # arayüz
 ```
 
 ## Veri
-Veri dosyaları ve eğitilmiş modeller bu depoda yoktur; arayüzden önce ilk üç adım çalıştırılmalıdır. `data/raw/` altında (veya `VERI_KLASORU` ile gösterilen klasörde) şunlar beklenir:
+Veri dosyaları ve eğitilmiş modeller bu depoda yoktur; arayüzden önce `hazirla.py`, `egit.py` ve `ufuk_egit.py` çalıştırılmalıdır. `data/raw/` altında (veya `VERI_KLASORU` ile gösterilen klasörde) şunlar beklenir:
 - `chirps/chirps_v3_monthly_sakarya.nc`: [CHIRPS v3.0](https://www.chc.ucsb.edu/data/chirps3) aylık yağış, 1981–2026
 - `era5_land/*.nc`: [ERA5-Land](https://cds.climate.copernicus.eu/datasets/reanalysis-era5-land-monthly-means) aylık `tp, t2m, swvl1, swvl3, pev`
 

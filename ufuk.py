@@ -13,13 +13,17 @@ def yukle():
     d, g = np.load(B / "veri.npz"), np.load(B / "tahmin.npz")
     ch = xr.open_dataset(RAW / "chirps" / "chirps_v3_monthly_sakarya.nc").sortby("time")
     t = pd.DatetimeIndex(ch.time.values)
-    p = np.pad(np.nan_to_num(ch.precip.values.astype(float)), ((0, 0), (3, 3), (2, 2)))
-    X = np.concatenate([d["X"], g["x"][None]])           # satır j: son bilinen ay t[j+7]
+    p, T = ch.precip.values.astype(float), len(t)
+    if int(g["on_ay"]):                               # ön veri ayları: yalnız en son girdiler
+        p = np.concatenate([p, np.load(B / "on_veri.npz")["p"]]); t = pd.date_range(t[0], periods=len(p), freq="MS")
+    p = np.pad(np.nan_to_num(p), ((0, 0), (3, 3), (2, 2)))
+    X = np.concatenate([d["X"], g["x"]])           # satır j: son bilinen ay t[j+7]
     assert len(X) == len(t) - 7
-    return X, p, t, d["maske"]
+    return X, p, t, d["maske"], T
 
 
-def hazirla(k, h, X, p, t, maske):
+def hazirla(k, h, X, p, t, maske, Tn):
+    # Tn: nihai veri ayı sayısı; ön veri ayları hedef (gözlem) olarak kullanılmaz
     """-> x (N,45,32,32), y (N,32,32; 255=yok), bolum (N; 3=gelecek), hedef tarihleri"""
     T = len(t); tum = pd.date_range(t[0], periods=T + h, freq="MS"); ay = tum.month.values
     eg = np.asarray(t <= EGITIM_SON)
@@ -42,5 +46,5 @@ def hazirla(k, h, X, p, t, maske):
     x[:, 42], x[:, 43] = np.sin(aci)[:, None, None], np.cos(aci)[:, None, None]
     x[:, 44] *= maske; y[:, ~maske] = 255
     ht = tum[hedef]
-    bolum = np.where(hedef >= T, 3, np.where(ht <= EGITIM_SON, 0, np.where(ht <= DOGRULAMA_SON, 1, 2)))
+    bolum = np.where(hedef >= Tn, 3, np.where(ht <= EGITIM_SON, 0, np.where(ht <= DOGRULAMA_SON, 1, 2)))
     return x.astype("float32"), y, bolum, ht

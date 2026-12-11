@@ -48,7 +48,13 @@ def main():
     kara = np.isfinite(p).all(0)
     T = len(t)
     # gözlemi olmayan gelecek ayı da ekle (yalnız tahmin girdisi için)
-    tg = t.append(pd.DatetimeIndex([t[-1] + pd.offsets.MonthBegin(1)]))
+    # nihai verisi çıkmamış ayların ön sürümü (on_veri.py) yalnız tahmin girdisine girer
+    on = np.load(BURASI / "on_veri.npz") if (BURASI / "on_veri.npz").exists() else None
+    if on is not None and len(on["p"]):
+        assert pd.Timestamp(str(on["tarih"][0])) == t[-1] + pd.offsets.MonthBegin(1), "on_veri.npz eski; on_veri.py'yi yeniden çalıştırın"
+        p = np.concatenate([p, on["p"].astype(float)])
+    Te = len(p)
+    tg = pd.date_range(t[0], periods=Te + 1, freq="MS")
     p = np.concatenate([p, np.full_like(p[:1], np.nan)])
     aylar, egitim = tg.month.values, np.asarray(tg <= EGITIM_SON)
     with np.errstate(all="ignore"):
@@ -76,7 +82,7 @@ def main():
                     dim="valid_time").sortby("valid_time").sel(valid_time=t)
     era = era.sortby("latitude").interp(latitude=ch.latitude, longitude=ch.longitude, method="nearest",
                                         kwargs={"fill_value": None})
-    kat = [s1[:T], s3[:T]]
+    kat = [s1[:Te], s3[:Te]]
     with np.errstate(all="ignore"):
         for v in ["tp", "t2m", "swvl1", "swvl3", "pev"]:
             x = era[v].transpose("valid_time", "latitude", "longitude").values.astype(float)
@@ -85,7 +91,8 @@ def main():
                 b = x[(egitim & (aylar == m))[:T]]
                 sec = aylar[:T] == m
                 z[sec] = (x[sec] - np.nanmean(b, 0)) / np.nanstd(b, 0)
-            kat.append(np.clip(z, -5, 5))
+            # ön veri aylarında ERA5 yok: 0 = olağan (tahmin modelleri bu kanalları kullanmaz)
+            kat.append(np.concatenate([np.clip(z, -5, 5), np.zeros((Te - T, *z.shape[1:]))]))
     K = np.nan_to_num(np.stack(kat, 1)).astype("float32")      # (T,7,H,W)
 
     def girdi(i):
@@ -107,8 +114,8 @@ def main():
     np.savez_compressed(BURASI / "veri.npz", X=X, Y=Y, kalicilik=kal, klim=ek, klim_z=pad(np.array(kz, 'float32')), maske=maske, bolum=bolum,
                         tarih=ht.strftime("%Y-%m").values.astype("U7"), kanallar=np.array(KANALLAR),
                         lat=ch.latitude.values, lon=ch.longitude.values)
-    np.savez_compressed(BURASI / "tahmin.npz", x=pad(girdi(T - 1).astype("float32")),
-                        klim_z=pad(np.nan_to_num(klim[T]).astype("float32")), klim=pad(sinif(klim[T]), 1),
+    np.savez_compressed(BURASI / "tahmin.npz", x=pad(np.array([girdi(i) for i in range(T - 1, Te)], "float32")),
+                        klim_z=pad(np.nan_to_num(klim[Te]).astype("float32")), on_ay=Te - T,
                         tarih=tg[-1].strftime("%Y-%m"))
     print("X", X.shape, "kara piksel", maske.sum(), "bölüm", np.bincount(bolum))
     for b, ad in enumerate(["eğitim", "doğrulama", "test"]):
